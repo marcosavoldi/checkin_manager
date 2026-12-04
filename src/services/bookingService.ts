@@ -62,7 +62,7 @@ export async function fetchUpcomingBookings(): Promise<Booking[]> {
       adminNote: data.adminNote || '',
       adults: data.adults || 0,
       children: data.children || 0,
-      price: data.price ? Number(data.price) : undefined,
+      price: data.price != null ? Number(data.price) : undefined,
       createdAt: data.createdAt,
       createdBy: data.createdBy,
       linenAccounted: data.linenAccounted || false
