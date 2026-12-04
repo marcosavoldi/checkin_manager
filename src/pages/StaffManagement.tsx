@@ -10,7 +10,7 @@ import {
   IconShieldCheck, IconUserCircle, IconBrandGoogle 
 } from '@tabler/icons-react';
 import { 
-  collection, getDocs, deleteDoc, doc, addDoc, 
+  collection, getDocs, deleteDoc, doc, setDoc,
   query, where, serverTimestamp 
 } from 'firebase/firestore';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -75,7 +75,7 @@ export default function StaffManagement() {
       const uid = userCredential.user.uid;
 
       // Create doc in Firestore
-      await addDoc(collection(db, 'users'), {
+      await setDoc(doc(db, 'users', uid), {
         uid,
         name: newStaff.name || newStaff.email.split('@')[0],
         email: newStaff.email,
@@ -98,8 +98,9 @@ export default function StaffManagement() {
     if (!newAdminEmail) return;
     setSaving(true);
     try {
-      await addDoc(collection(db, 'authorized_admins'), {
-        email: newAdminEmail.toLowerCase(),
+      const email = newAdminEmail.trim().toLowerCase();
+      await setDoc(doc(db, 'authorized_admins', email), {
+        email,
         createdAt: serverTimestamp()
       });
       closeAdmin();

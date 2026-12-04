@@ -3,7 +3,7 @@ import {
   type User, onAuthStateChanged, signInWithPopup, signOut, 
   signInWithEmailAndPassword 
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, googleProvider, db } from '../lib/firebase';
 
 export interface AppUser extends User {
@@ -35,40 +35,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Check if Google user is an authorized admin
           const isGoogle = firebaseUser.providerData.some(p => p.providerId === 'google.com');
           
-          if (isGoogle) {
-            const adminCheck = await getDocs(query(
-              collection(db, 'authorized_admins'), 
-              where('email', '==', firebaseUser.email)
-            ));
-            
-            // Check if user is already an admin in the users collection (Bootstrap)
-            const userDocRef = doc(db, 'users', firebaseUser.uid);
-            const userDoc = await getDoc(userDocRef);
-            const isExistingAdmin = userDoc.exists() && userDoc.data().role === 'admin';
+          const profileRef = doc(db, 'users', firebaseUser.uid);
+          const appRole = isGoogle ? 'admin' : 'user';
+          let authorized = false;
 
-            if (adminCheck.empty && !isExistingAdmin) {
-              await signOut(auth);
-              setUser(null);
-              setError('Accesso non autorizzato. Contatta l\'amministratore.');
-              setLoading(false);
-              return;
+          if (isGoogle && firebaseUser.emailVerified && firebaseUser.email) {
+            const entry = await getDoc(doc(db, 'authorized_admins', firebaseUser.email.toLowerCase()));
+            authorized = entry.exists();
+            if (authorized) {
+              const profile = await getDoc(profileRef);
+              if (!profile.exists()) {
+                await setDoc(profileRef, {
+                  name: firebaseUser.displayName || firebaseUser.email,
+                  email: firebaseUser.email,
+                  role: 'admin',
+                });
+              }
             }
+          } else if (!isGoogle) {
+            const profile = await getDoc(profileRef);
+            authorized = profile.data()?.role === 'user';
           }
 
-          // Fetch custom role
-          const userDocRef = doc(db, 'users', firebaseUser.uid);
-          const userDoc = await getDoc(userDocRef);
-          
-          let appRole: 'admin' | 'user' = isGoogle ? 'admin' : 'user';
-          
-          if (userDoc.exists()) {
-            appRole = userDoc.data().role as 'admin' | 'user';
-          } else {
-            await setDoc(userDocRef, {
-              name: firebaseUser.displayName || firebaseUser.email?.split('@')[0],
-              email: firebaseUser.email,
-              role: appRole
-            });
+          if (!authorized) {
+            await signOut(auth);
+            setUser(null);
+            setError("Accesso non autorizzato. Contatta l'amministratore.");
+            setLoading(false);
+            return;
           }
 
           setUser({ ...firebaseUser, appRole } as AppUser);

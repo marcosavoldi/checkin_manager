@@ -1,48 +1,48 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    function isAuthenticated() {
+    function signedIn() {
       return request.auth != null;
     }
-    
-    function isAdmin() {
-      return isAuthenticated() && 
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+
+    // Migrate approved addresses to document IDs before rollout.
+    function admin() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email.lower()));
     }
 
-    // Collezione Utenti
-    match /users/{userId} {
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
-      allow read, write: if isAdmin();
-    }
-    
-    // Collezione Prenotazioni (gestite dall'Admin)
-    match /bookings/{bookingId} {
-      // Tutti gli autenticati possono leggere
-      allow read: if isAuthenticated();
-      // Solo l'Admin può creare, modificare o eliminare
-      allow write: if isAdmin();
-    }
-    
-    // Collezione Note sulle Prenotazioni
-    match /notes/{noteId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
-    }
-    
-    // Whitelist Admin
-    match /authorized_admins/{adminId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
+    function staff() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'user';
     }
 
-    // Collezione Inventario (Biancheria)
-    match /inventory/{docId} {
-      allow read: if isAuthenticated();
-      allow write: if isAdmin();
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read, write: if admin();
     }
-    
+    match /authorized_admins/{email} {
+      allow get: if signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true && request.auth.token.email.lower() == email;
+      allow read, delete: if admin();
+      allow create, update: if admin() && request.resource.data.email == email
+        && email == email.lower();
+    }
+    match /bookings/{id} {
+      allow read: if admin() || staff();
+      allow write: if admin();
+    }
+    match /notes/{id} {
+      allow read: if admin() || staff();
+      allow write: if admin();
+    }
+    match /inventory/{id} {
+      allow read: if admin() || staff();
+      allow write: if admin();
+    }
+    match /settings/{id} {
+      allow read, write: if admin();
+    }
     match /{document=**} {
       allow read, write: if false;
     }
